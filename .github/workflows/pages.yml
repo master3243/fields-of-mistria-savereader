@@ -1,0 +1,66 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/savereader/browser
+      - uses: actions/upload-artifact@v4
+        with:
+          name: angular-browser-build
+          path: dist/savereader/browser
+          retention-days: 1
+
+  desktop:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: angular-browser-build
+          path: dist/savereader/browser
+      - name: Package the shared Angular build for Windows
+        shell: powershell
+        run: .\scripts\build-desktop.ps1 -UseExistingWebBuild
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mistria-Chest-Viewer-Windows
+          path: dist/desktop/Mistria_Chest_Viewer.exe
+          if-no-files-found: error
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: [build, desktop]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

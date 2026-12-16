@@ -1,0 +1,150 @@
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="brand-link" href="./" (click)="goHome($event)">
+      <img src="chest.png" alt="" width="40" height="40">
+      <h1>Mistria Save Reader</h1>
+    </a>
+  </div>
+</header>
+
+<main class="container">
+  @if (!snapshot()) {
+    <section class="drop-zone" aria-label="Open a save file" [class.drag-over]="dragDepth() > 0"
+      (dragenter)="dragEnter($event)" (dragleave)="dragLeave($event)">
+      <i class="pi pi-file-import drop-icon" aria-hidden="true"></i>
+      <div class="drop-copy">
+        <h2>Drop a Fields of Mistria save</h2>
+        <p class="save-location">Save file location:
+          <span class="copy-path-wrap">
+            <button type="button" class="copy-path" [class.copied]="copyStatus() === 'copied'"
+              [attr.aria-label]="'Copy save file location: ' + saveLocation" (click)="copySaveLocation()">
+              <code>{{ saveLocation }}</code>
+              <i [class]="copyStatus() === 'copied' ? 'pi pi-check' : 'pi pi-copy'" aria-hidden="true"></i>
+            </button>
+            @if (copyStatus()) {
+              <span class="copy-toast" [class.failed]="copyStatus() === 'failed'" role="status">
+                {{ copyStatus() === 'copied' ? 'Copied!' : 'Could not copy' }}
+              </span>
+            }
+          </span>
+        </p>
+      </div>
+      <input #saveInput type="file" accept=".sav" hidden (change)="chooseFile($event)">
+      <button pButton [disabled]="reading()" (click)="saveInput.click()">
+        <i class="pi pi-folder-open" aria-hidden="true"></i>
+        {{ reading() ? 'Reading save -' : 'Choose save file' }}
+      </button>
+    </section>
+  }
+
+  @if (error()) { <p-message severity="error" role="alert">{{ error() }}</p-message> }
+
+  @if (snapshot(); as save) {
+    <p-tabs [value]="activeTab()" (valueChange)="activeTab.set($event ?? 'items')">
+      <p-tablist>
+        <p-tab value="items">Items</p-tab>
+        <p-tab value="skills">Skills</p-tab>
+        <p-tab value="problems">Problems</p-tab>
+        <p-tab value="info">Save Info</p-tab>
+      </p-tablist>
+      <p-tabpanels>
+        <p-tabpanel value="items">
+          <div class="table-tools">
+            <label for="item-search">Search</label>
+            <input pInputText id="item-search" type="search" placeholder="Item, area, or chest"
+              [value]="search()" (input)="search.set($any($event.target).value)">
+            @if (search()) {
+              <button pButton severity="secondary" text (click)="search.set('')">Clear</button>
+            }
+            <span class="spacer"></span>
+            <span class="muted table-count" aria-live="polite">
+              {{ filtered().length }} @if (search()) { of {{ save.rows.length }} } item locations
+            </span>
+          </div>
+          <mistria-inventory-table [rows]="filtered()" [icons]="artwork()" detail="infusion"
+            [empty]="search() ? 'No items match your search.' : 'There are no items in the saved chests.'"
+            (openMap)="openMap($event)" />
+        </p-tabpanel>
+        <p-tabpanel value="skills">
+          <div class="skills-scroll">
+            <table class="skills-table">
+              <thead>
+                <tr>
+                  <th scope="col">Skill</th>
+                  <th scope="col" class="number">Level</th>
+                  <th scope="col" class="number">Total XP</th>
+                  <th scope="col" class="number">XP to next level</th>
+                  <th scope="col" class="number">XP to level 60</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (skill of save.skills; track skill.id) {
+                  <tr>
+                    <th scope="row">{{ skill.name }}</th>
+                    <td class="number">{{ skill.level }} / 60</td>
+                    <td class="number">{{ skill.xp | number:'1.0-2' }}</td>
+                    <td class="number">{{ skill.level === 60 ? 'Max' : (skill.xpToNext | number:'1.0-2') }}</td>
+                    <td class="number">{{ skill.xpTo60 | number:'1.0-2' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </p-tabpanel>
+        <p-tabpanel value="problems">
+          <section class="problem problem-museum" aria-labelledby="museum-heading">
+            <header class="problem-heading">
+              <h2 id="museum-heading">Museum donations still needed</h2>
+              <span>{{ donationCount() }} item types to donate</span>
+            </header>
+            <mistria-inventory-table [rows]="save.undonated" [icons]="artwork()" detail="museum"
+              empty="All identified museum items in your chests have been donated."
+              (openMap)="openMap($event)" />
+          </section>
+          <section class="problem problem-duplicates" aria-labelledby="duplicate-heading">
+            <header class="problem-heading">
+              <h2 id="duplicate-heading">Items in multiple chests</h2>
+              <span>{{ save.duplicateCount }} item types across chests</span>
+            </header>
+            <mistria-inventory-table [rows]="save.duplicates" [icons]="artwork()"
+              empty="No items are split across chests." (openMap)="openMap($event)" />
+          </section>
+        </p-tabpanel>
+        <p-tabpanel value="info">
+          <div class="info-grid">
+            <p-card header="Save details">
+              <dl class="save-details">
+                <dt>File</dt><dd>{{ save.filename }}</dd>
+                @if (save.character) { <dt>Character</dt><dd>{{ save.character }}</dd> }
+                @if (save.farm) { <dt>Farm</dt><dd>{{ save.farm }}</dd> }
+                <dt>File modified</dt><dd>{{ save.modified | date:'medium' }}</dd>
+                <dt>Game version</dt><dd>{{ save.version }}</dd>
+                <dt>Chests checked</dt><dd>{{ save.chestCount }} total - {{ save.stockedCount }} with items</dd>
+              </dl>
+            </p-card>
+          </div>
+        </p-tabpanel>
+      </p-tabpanels>
+    </p-tabs>
+  }
+</main>
+
+<p-dialog [modal]="true" [dismissableMask]="true" [visible]="!!mapSelection()" (visibleChange)="dialogVisibility($event)"
+  [header]="(mapArea()?.name || 'Chest') + ' map'" [style]="{ width: 'min(72rem, 97vw)' }"
+  [draggable]="false" [resizable]="false" appendTo="body">
+  @if (mapArea(); as area) {
+    @if (mapSelection(); as selection) {
+      <p class="map-subtitle muted">Grid {{ selection.chest.position }} @if (area.building) { - {{ area.building }} }</p>
+      <mistria-chest-map [area]="area" [selected]="selection.chest" [picked]="mapItem()"
+        [contents]="mapContents()" [icons]="artwork()" (selectChest)="chooseChest($event)" />
+    }
+  }
+</p-dialog>
+
+<footer class="app-footer">
+  <a href="https://github.com/master3243/fields-of-mistria-savereader"
+    target="_blank" rel="noopener noreferrer" aria-label="View Mistria Save Reader on GitHub">
+    <i class="pi pi-github" aria-hidden="true"></i>
+    <small>v{{ appVersion }}</small>
+  </a>
+</footer>
